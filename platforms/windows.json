@@ -1,4 +1,4 @@
 {
-  "default":{ "rudder-version": "8.0" },
-  "agent1": { "rudder-setup": "empty", "system": "windows2019", "inventory-os": "Windows" }
+  "default":{ "rudder-version": "9.1" },
+  "agent5": { "rudder-setup": "empty", "system": "windows2022", "provider" : "vmware_desktop"}
 }

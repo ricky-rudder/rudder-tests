@@ -34,13 +34,19 @@ $vagrant_systems = {
   "centos8" => "normation/centos-8-64",
   "centos8Stream" => "normation/centos-8-64",
   "centos9" => "almalinux/9",
-  "centos10" => "almalinux/10",
+  "centos10" => "bento/almalinux-10",
+  
+  #A supprimer
+  "rhel8" => "generic/rhel8",
+  "rhel9" => "generic/rhel9",
+
+  # A supprimer 
 
   "rhel5" => "normation/centos-5-64",
   "rhel6" => "geerlingguy/centos6",
   "rhel6x32" => "bento/centos-6.7-i386",
   "rhel7" => "geerlingguy/centos7",
-  "rhel8" => "normation/centos-8-64",
+  #"rhel8" => "normation/centos-8-64",
   "rhel9" => "generic/rocky9",
   "rhel10" => "almalinux/10",
 
@@ -55,7 +61,7 @@ $vagrant_systems = {
   "sles12_03" => "normation/sles-12-03-64",
   "sles12_04" => "normation/sles-12-04-64",
   "sles12"    => "normation/sles-12-04-64",
-  "sles15"    => "normation/sles-15-sp4-64",
+  "sles15"    => "dstoliker/cured-sles15",
   "sles15sp1" => "normation/sles-15-64",
   "sles15sp2" => "normation/sles-15-sp2-64",
   "sles15sp4" => "normation/sles-15-sp4-64",
@@ -105,13 +111,14 @@ $vagrant_systems = {
   "windows2008r2" => "opentable/win-2008r2-standard-amd64-nocm",
   "windows2012r2" => "opentable/win-2012r2-standard-amd64-nocm",
   "windows2016" => "StefanScherer/windows_2016",
-  "windows2019" => "StefanScherer/windows_2019",
-  "windows2022" => "StefanScherer/windows_2022",
+
+  "windows2019" => "gusztavvargadr/windows-server-2019-standard",
+  "windows2022" => "gusztavvargadr/windows-server-2022-standard",
   "windows2025" => "https://publisher.normation.com/dev/windows_2025_virtualbox.box",
   "windows11pro" => "baunegaard/win11pro-en",
 
   "cis_rhel9_fd" => "normation/cis-almalinux-9-firewalld",
-  "cis_rhel9_nf" => "normation/cis-almalinux-9-nftables",
+  "cis_rhel9_nf" => "normation/cis-almalinux-9-nftables"
 }
 
 require 'socket'
@@ -120,7 +127,26 @@ require 'json'
 require 'ipaddr'
 
 $SKIP_IP ||= 1
-$NETWORK ||= "192.168.0.0/24"
+$NETWORK ||= "192.168.200.0/24"
+
+
+IP_POOL_FILE = "rtf_ip_pool.json"
+
+def next_private_ip(machine_name)
+  pool = File.exist?(IP_POOL_FILE) ? JSON.parse(File.read(IP_POOL_FILE)) : {}
+  return pool[machine_name] if pool.key?(machine_name)
+  used = pool.values
+  (2..254).each do |i|
+    ip = "192.168.201.#{i}"
+    unless used.include?(ip)
+      pool[machine_name]=ip
+      File.write(IP_POOL_FILE, JSON.pretty_generate(pool))
+      return ip
+    end
+  end
+  raise "No free private IP available"
+end
+
 
 
 # Configure a complete platform by just providing an id and a json file
@@ -160,15 +186,19 @@ def platform(config, pf_id, pf_name, override={})
     name = pf_name + "_" + host_name
 
     # Network information
-    network, ip, port = network_info(machine, pf_id, host_id)
+    network = IPAddr.new("192.168.201.0/24")
+    ip = IPAddr.new(next_private_ip(name))
+    port = (110+pf_id)*100 + 80 + host_id*2
+    second_ip = ip
 
     # Configure
     config.vm.define name do |cfg|
       unless $vagrant_systems.include? machine['system'] then
         puts "Unknown system #{machine['system']}"
       end
+      #remettre ici 
       # the provisioning script is generated
-      cfg.vm.provision :shell, :inline => provisioning_command(machine, pf_name, host_name, network, machines)
+      cfg.vm.provision :shell, :inline => provisioning_command(machine, pf_name, host_name, network, machines,second_ip)
 
       vagrant_machine(cfg, machines, host_name, machine, name, ip, port)
     end
@@ -186,7 +216,7 @@ def vagrant_machine(cfg, machines, host_name, machine, name, ip, port)
   elsif machine['rudder-setup'] =~ /relay/ then
     memory = 2048
   elsif machine['system'] =~ /win/ then
-    memory = 2048
+    memory = 4096
   else
     memory = 512
   end
@@ -195,6 +225,12 @@ def vagrant_machine(cfg, machines, host_name, machine, name, ip, port)
   memory = memory.to_s
 
   cfg.vm.box = $vagrant_systems[machine['system']]
+  if machine['system'] !~ /win/
+    cfg.vm.synced_folder ".", "/vagrant",
+      type: "rsync",
+      rsync__auto: true,
+      rsync__exclude: [".vagrant"]
+  end
   cfg.vm.provider :virtualbox do |vm|
     vm.customize ['modifyvm', :id, '--cableconnected1', 'on']
     vm.name = name
@@ -206,16 +242,14 @@ def vagrant_machine(cfg, machines, host_name, machine, name, ip, port)
     vm.cpus = machine.key?('cpus') ? machine['cpus'] : 1
     vm.nic_model_type = "e1000"
   end
-<<<<<<< Updated upstream
-=======
   cfg.vm.provider :vmware_desktop do |vm|
+    # Force VMware shares to work (WSL + Windows path bug)
     vm.vmx["memsize"] = memory
-    vm.vmx["numvcpus"] = machine.key?('cpus') ? machine['cpus'] : 2
+    vm.vmx["numvcpus"] = machine.key?('cpus') ? machine['cpus'] : 2 
     vm.clone_directory = "C:/VagrantVMs" if Vagrant::Util::Platform.windows?
     vm.allowlist_verified = true
   end
     
->>>>>>> Stashed changes
   if machine['rudder-setup'] =~ /server/ then
     cfg.vm.network :forwarded_port, guest: 80, host: port
     cfg.vm.network :forwarded_port, guest: 443, host: port+1
@@ -235,8 +269,12 @@ def vagrant_machine(cfg, machines, host_name, machine, name, ip, port)
   cfg.vm.network :private_network, ip: ip.to_s()
   cfg.vm.hostname = host_name
   if machine['system'] =~ /win/ then
+    #cfg.vm.network :forwarded_port,
+      #guest: 22,
+      #host: port,
+      #auto_correct: true
+    cfg.ssh.username = "Administrator" #Administrator
     cfg.ssh.insert_key = false
-    cfg.ssh.username = 'Administrator'
   end
 
   # Add new disk if specified
@@ -271,16 +309,18 @@ def network_info(machine, pf_id, host_id)
     puts "Ip address for #{pf_id}/#{host_id} out of range: #{ip} not in #{net}/#{net.prefix}"
     exit(1)
   end
-  forward = (80+pf_id)*100 + 80 + host_id*2# start at 8080
+  forward = (110+pf_id)*100 + 80 + host_id*2# start at 8080
 
   return net, ip, forward
 end
 
 # Create the command used to provision the machine
-def provisioning_command(machine, pf_name, host_name, net, machines)
+def provisioning_command(machine, pf_name, host_name, net, machines,second_ip)
   setup = machine['rudder-setup']
   name = pf_name + "_" + host_name
   host_list = machines.join(" ")
+  expected_ip = second_ip.to_s
+
 
   # This works because even with cidr we will never cross the digit boundary
   # This is because ce don't use cidr wider than 24 with more than 255 hosts
@@ -298,6 +338,8 @@ def provisioning_command(machine, pf_name, host_name, net, machines)
 
   # TODO handle user specific key
   if machine['system'] =~ /win/ or machine['system'] =~ /wsus/ then
+    command += "Write-Host \"fix-secondary-network\"\n"
+    command += "c:/vagrant/scripts/fix-secondary-network.ps1 '#{expected_ip}'\n"
     command += "Write-Host \"Setting up network\"\n"
     command += "& \"c:/vagrant/scripts/network.cmd\" #{net_prefix} #{first_ip} #{host_list}\n"
     command += "Write-Host \"Setting up fr keyboard\"\n"

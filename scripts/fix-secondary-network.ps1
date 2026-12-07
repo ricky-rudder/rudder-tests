@@ -10,13 +10,13 @@ function Test-IPAssigned {
     $assignedIPs = Get-NetIPAddress -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress
     return $assignedIPs -contains $IP
 }
-
+Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 8.8.8.8,8.8.4.4
 $interfaces = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' }
 
 $targetInterface = $null
 foreach ($iface in $interfaces) {
     $ips = Get-NetIPAddress -InterfaceIndex $iface.ifIndex -AddressFamily IPv4 | Select-Object -ExpandProperty IPAddress
-    if ($ips -eq $null -or ($ips | Where-Object { $_ -like "169.254.*" })) {
+    if ($ips -eq $null -or ($ips | Where-Object { $_ -like "169.254.*" -or $_ -like "192.168.20[1-6].*" })) {
         $targetInterface = $iface
         break
     }
@@ -39,5 +39,3 @@ Get-NetIPAddress -InterfaceIndex $targetInterface.ifIndex -AddressFamily IPv4 | 
 New-NetIPAddress -InterfaceIndex $targetInterface.ifIndex -IPAddress $ExpectedIP -PrefixLength $PrefixLength
 
 Write-Host "IP $ExpectedIP assignée à l'interface $($targetInterface.Name) avec masque $PrefixLength"
-
-Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 8.8.8.8,8.8.4.4

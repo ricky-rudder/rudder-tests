@@ -18,7 +18,7 @@ def init_vagrantfile():
 # vi: set ft=ruby :
 
 # Network to use for first platform
-$NETWORK="192.168.0.0/24"
+$NETWORK="192.168.200.0/24"
 # Number of ip to skip per network (1 for vagrant 5 for aws)
 $SKIP_IP=1
 
@@ -33,7 +33,7 @@ $AWS_SECURITY_GROUP='sg-062906d71ed329ae8'
 
 # Credential for private repository (used for licenses and plugins)
 $DOWNLOAD_USER="demo-normation"
-$DOWNLOAD_PASSWORD="xxx"
+$DOWNLOAD_PASSWORD="***"
 
 require_relative 'vagrant.rb'
 
@@ -61,7 +61,7 @@ class Platform:
     self.hosts = {}
     self.provider = override.get("provider", "virtualbox")
     self.override = override
-    self.base_subnet = "192.168.0.0/24"
+    self.base_subnet = "192.168.200.0/24"
     self.has_relay = False
     self.pf_id = -1
     init_vagrantfile()
@@ -209,7 +209,7 @@ class Platform:
   def is_network_in_use(self, subnet):
     """
       Expect a tuple containing 2 strings defining a subnet
-      ex: ("192.168.0.0", "24")
+      ex: ("192.168.200.0", "24")
       if an interfaces already uses such network
     """
     # Retrieve all ipv4 networks in use
